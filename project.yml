@@ -1,0 +1,13 @@
+name: OuvrierIphone
+options:
+  bundleIdPrefix: com.bullevomod
+targets:
+  OuvrierIphone:
+    type: application
+    platform: iOS
+    deploymentTarget: "13.0"
+    sources: [OuvrierIphone]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.bullevomod.ouvrier
+      INFOPLIST_KEY_UILaunchStoryboardName: ""
+      TARGETED_DEVICE_FAMILY: "1"
