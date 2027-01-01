@@ -2,7 +2,7 @@ name: Compiler Ouvrier iPhone
 on: [workflow_dispatch, push]
 jobs:
   compiler:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen
