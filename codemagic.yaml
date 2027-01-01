@@ -12,9 +12,7 @@ workflows:
           xcodegen generate
       - name: Compiler sans signature
         script: |
-          xcodebuild -project OuvrierIphone.xcodeproj -scheme OuvrierIphone \
-            -configuration Release -sdk iphoneos \
-            CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -project OuvrierIphone.xcodeproj -scheme OuvrierIphone -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
       - name: Emballer en IPA
         script: |
           mkdir -p Payload
