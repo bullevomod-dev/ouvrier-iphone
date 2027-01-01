@@ -23,9 +23,15 @@ struct VueEtat: View {
     var body: some View {
         VStack(spacing: 16) {
             Text("Ouvrier iPhone").font(.title)
-            TextField("Nom de l'ouvrier", text: $nom, onCommit: {
-                UserDefaults.standard.set(nom, forKey: "nomOuvrier")
-            }).multilineTextAlignment(.center)
+            Text(nom).font(.headline)
+            HStack {
+                ForEach(["Ouvrier6S","Ouvrier7","Ouvrier8","Ouvrier12","Ouvrier16"], id: \.self) { choix in
+                    Button(choix) {
+                        nom = choix
+                        UserDefaults.standard.set(choix, forKey: "nomOuvrier")
+                    }.font(.caption)
+                }
+            }
             Text("Température : \(thermique)")
             Text("Charge CPU : \(chargeCpu) · \(ProcessInfo.processInfo.processorCount) cœurs")
             Text("GPU : \(occupe ? "sollicité par la tâche" : "au repos") · chaleur \(thermique)")
@@ -103,7 +109,7 @@ struct VueEtat: View {
     }
 
     func signalerPresence() {
-        envoyer("/presence", ["nom": nom,
+        envoyer("/presence", ["nom": UserDefaults.standard.string(forKey: "nomOuvrier") ?? nom,
                               "charge": Int(charge * 100),
                               "temperature": thermique])
     }
