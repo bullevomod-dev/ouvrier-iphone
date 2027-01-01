@@ -2,6 +2,8 @@ import SwiftUI
 import Network
 import Darwin
 import Metal
+import AVFoundation
+import AudioToolbox
 
 struct VueEtat: View {
     @State private var charge: Float = UIDevice.current.batteryLevel
@@ -13,6 +15,8 @@ struct VueEtat: View {
     @State private var occupe: Bool = false
     @State private var chargeCpu: String = "—"
     @State private var ticksPrecedents: (actif: UInt64, total: UInt64)? = nil
+    @State private var dernierMessage: String = "—"
+    let voix = AVSpeechSynthesizer()
     let base = "http://192.168.1.48:8765"
     let nom = UIDevice.current.name
 
@@ -27,6 +31,7 @@ struct VueEtat: View {
             Text("Connexion : \(etatConnexion)")
             Text("Ping serveur : \(pingMs)")
             Text("Tâches reçues : \(tachesRecues) · terminées : \(tachesTerminees)")
+            Text("Dernier message : \(dernierMessage)")
         }
         .onAppear { demarrer() }
     }
@@ -106,6 +111,21 @@ struct VueEtat: View {
             guard let donnees = donnees,
                   let objet = try? JSONSerialization.jsonObject(with: donnees) as? [String: Any] else { return }
             let type = objet["type"] as? String ?? "paquets"
+            if type == "parler" || type == "alerte" {
+                let texte = objet["texte"] as? String ?? "Message du cerveau"
+                DispatchQueue.main.async {
+                    dernierMessage = texte
+                    tachesRecues += 1
+                    let phrase = AVSpeechUtterance(string: texte)
+                    phrase.voice = AVSpeechSynthesisVoice(language: "fr-FR")
+                    phrase.rate = 0.48
+                    voix.speak(phrase)
+                    if type == "alerte" { AudioServicesPlaySystemSound(1005) }
+                    tachesTerminees += 1
+                }
+                envoyer("/resultat", ["nom": nom, "type": type, "texte": texte])
+                return
+            }
             let paquets = objet["paquets"] as? Int ?? 0
             if type == "paquets" && paquets == 0 { return }
             DispatchQueue.main.async {
