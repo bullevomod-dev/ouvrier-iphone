@@ -7,8 +7,17 @@ targets:
     platform: iOS
     deploymentTarget: "13.0"
     sources: [OuvrierIphone]
+    info:
+      path: OuvrierIphone/Info.plist
+      properties:
+        CFBundleDisplayName: Ouvrier iPhone
+        UILaunchStoryboardName: ""
+        NSLocalNetworkUsageDescription: "Parler au serveur cerveau de la maison"
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSExceptionDomains:
+            192.168.1.48:
+              NSTemporaryExceptionAllowsInsecureHTTPLoads: true
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: com.bullevomod.ouvrier
-      INFOPLIST_KEY_UILaunchStoryboardName: ""
       TARGETED_DEVICE_FAMILY: "1"
-      GENERATE_INFOPLIST_FILE: YES
