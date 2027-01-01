@@ -11,3 +11,4 @@ targets:
       PRODUCT_BUNDLE_IDENTIFIER: com.bullevomod.ouvrier
       INFOPLIST_KEY_UILaunchStoryboardName: ""
       TARGETED_DEVICE_FAMILY: "1"
+      GENERATE_INFOPLIST_FILE: YES
