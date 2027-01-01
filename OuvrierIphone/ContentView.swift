@@ -103,17 +103,35 @@ struct VueEtat: View {
     func chercherTache() {
         URLSession.shared.dataTask(with: URL(string: base + "/tache")!) { donnees, _, _ in
             guard let donnees = donnees,
-                  let objet = try? JSONSerialization.jsonObject(with: donnees) as? [String: Any],
-                  let paquets = objet["paquets"] as? Int else { return }
+                  let objet = try? JSONSerialization.jsonObject(with: donnees) as? [String: Any] else { return }
+            let type = objet["type"] as? String ?? "paquets"
+            let paquets = objet["paquets"] as? Int ?? 0
+            if type == "paquets" && paquets == 0 { return }
             DispatchQueue.main.async {
                 occupe = true
                 tachesRecues += 1
-                etatConnexion = "au travail"
+                etatConnexion = type == "mandelbrot" ? "fractale en cours" : "au travail"
             }
             DispatchQueue.global(qos: .userInitiated).async {
-                let resultat = executerTache(paquets: paquets)
-                envoyer("/resultat", ["nom": nom, "paquets": paquets,
-                                      "resultat": String(resultat)])
+                let debut = Date()
+                var reponse: [String: Any] = ["nom": nom, "type": type]
+                if type == "mandelbrot" {
+                    let largeur = objet["largeur"] as? Int ?? 900
+                    let hauteur = objet["hauteur"] as? Int ?? 900
+                    let iterations = objet["iterations"] as? Int ?? 1000
+                    let bande = objet["bande"] as? Int ?? 0
+                    let bandes = objet["bandes"] as? Int ?? 1
+                    let somme = calculerMandelbrot(largeur: largeur, hauteur: hauteur,
+                                                   iterations: iterations,
+                                                   bande: bande, bandes: bandes)
+                    reponse["bande"] = bande
+                    reponse["somme"] = String(somme)
+                } else {
+                    reponse["paquets"] = paquets
+                    reponse["resultat"] = String(executerTache(paquets: paquets))
+                }
+                reponse["duree_secondes"] = Date().timeIntervalSince(debut)
+                envoyer("/resultat", reponse)
                 DispatchQueue.main.async {
                     tachesTerminees += 1
                     occupe = false
@@ -133,4 +151,33 @@ func executerTache(paquets: Int) -> Int64 {
         verrou.lock(); total &+= x; verrou.unlock()
     }
     return total
+}
+
+// Fractale de Mandelbrot : chaque ouvrier calcule une bande horizontale.
+func calculerMandelbrot(largeur: Int, hauteur: Int, iterations: Int,
+                        bande: Int, bandes: Int) -> Int64 {
+    let debutY = hauteur * bande / bandes
+    let finY = hauteur * (bande + 1) / bandes
+    var somme: Int64 = 0
+    let verrou = NSLock()
+    DispatchQueue.concurrentPerform(iterations: finY - debutY) { ligne in
+        let y = debutY + ligne
+        let imaginaire = -1.2 + 2.4 * Double(y) / Double(hauteur - 1)
+        var sommeLigne: Int64 = 0
+        for x in 0..<largeur {
+            let reel = -2.0 + 3.0 * Double(x) / Double(largeur - 1)
+            var zr = 0.0
+            var zi = 0.0
+            var iteration = 0
+            while iteration < iterations && zr * zr + zi * zi <= 4.0 {
+                let suivant = zr * zr - zi * zi + reel
+                zi = 2.0 * zr * zi + imaginaire
+                zr = suivant
+                iteration += 1
+            }
+            sommeLigne += Int64(iteration)
+        }
+        verrou.lock(); somme += sommeLigne; verrou.unlock()
+    }
+    return somme
 }
