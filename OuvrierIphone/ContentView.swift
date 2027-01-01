@@ -18,12 +18,14 @@ struct VueEtat: View {
     @State private var dernierMessage: String = "—"
     let voix = AVSpeechSynthesizer()
     let base = "http://192.168.1.48:8765"
-    let nom = UIDevice.current.name
+    @State private var nom: String = UserDefaults.standard.string(forKey: "nomOuvrier") ?? UIDevice.current.name
 
     var body: some View {
         VStack(spacing: 16) {
             Text("Ouvrier iPhone").font(.title)
-            Text(nom)
+            TextField("Nom de l'ouvrier", text: $nom, onCommit: {
+                UserDefaults.standard.set(nom, forKey: "nomOuvrier")
+            }).multilineTextAlignment(.center)
             Text("Température : \(thermique)")
             Text("Charge CPU : \(chargeCpu) · \(ProcessInfo.processInfo.processorCount) cœurs")
             Text("GPU : \(occupe ? "sollicité par la tâche" : "au repos") · chaleur \(thermique)")
