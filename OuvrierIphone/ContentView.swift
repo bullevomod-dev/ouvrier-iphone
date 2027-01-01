@@ -1,5 +1,6 @@
 import SwiftUI
 import Network
+import Darwin
 
 struct VueEtat: View {
     @State private var charge: Float = UIDevice.current.batteryLevel
@@ -9,6 +10,8 @@ struct VueEtat: View {
     @State private var tachesRecues: Int = 0
     @State private var tachesTerminees: Int = 0
     @State private var occupe: Bool = false
+    @State private var chargeCpu: String = "—"
+    @State private var ticksPrecedents: (actif: UInt64, total: UInt64)? = nil
     let base = "http://192.168.1.48:8765"
     let nom = UIDevice.current.name
 
@@ -17,6 +20,8 @@ struct VueEtat: View {
             Text("Ouvrier iPhone").font(.title)
             Text(nom)
             Text("Température : \(thermique)")
+            Text("Charge CPU : \(chargeCpu) · \(ProcessInfo.processInfo.processorCount) cœurs")
+            Text("GPU : \(occupe ? "sollicité par la tâche" : "au repos") · chaleur \(thermique)")
             Text("Charge : \(Int(charge * 100)) %")
             Text("Connexion : \(etatConnexion)")
             Text("Ping serveur : \(pingMs)")
@@ -38,7 +43,27 @@ struct VueEtat: View {
             case .critical: thermique = "très chaude"
             @unknown default: thermique = "inconnue"
             }
+            mesurerCpu()
         }
+    }
+
+    func mesurerCpu() {
+        var info = host_cpu_load_info()
+        var nombre = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.stride / MemoryLayout<integer_t>.stride)
+        let resultat = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(nombre)) {
+                host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, $0, &nombre)
+            }
+        }
+        guard resultat == KERN_SUCCESS else { return }
+        let ticks = info.cpu_ticks
+        let actif = UInt64(ticks.0) + UInt64(ticks.1) + UInt64(ticks.3)
+        let total = actif + UInt64(ticks.2)
+        if let precedent = ticksPrecedents, total > precedent.total {
+            let pourcentage = Double(actif - precedent.actif) / Double(total - precedent.total) * 100
+            chargeCpu = String(format: "%.0f %%", pourcentage)
+        }
+        ticksPrecedents = (actif, total)
     }
 
     func boucle() {
