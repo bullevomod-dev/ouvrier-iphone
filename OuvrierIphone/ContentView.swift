@@ -1,6 +1,7 @@
 import SwiftUI
 import Network
 import Darwin
+import Metal
 
 struct VueEtat: View {
     @State private var charge: Float = UIDevice.current.batteryLevel
@@ -115,15 +116,19 @@ struct VueEtat: View {
             DispatchQueue.global(qos: .userInitiated).async {
                 let debut = Date()
                 var reponse: [String: Any] = ["nom": nom, "type": type]
-                if type == "mandelbrot" {
+                if type == "mandelbrot" || type == "mandelbrot-metal" {
                     let largeur = objet["largeur"] as? Int ?? 900
                     let hauteur = objet["hauteur"] as? Int ?? 900
                     let iterations = objet["iterations"] as? Int ?? 1000
                     let bande = objet["bande"] as? Int ?? 0
                     let bandes = objet["bandes"] as? Int ?? 1
-                    let somme = calculerMandelbrot(largeur: largeur, hauteur: hauteur,
-                                                   iterations: iterations,
-                                                   bande: bande, bandes: bandes)
+                    let somme = type == "mandelbrot-metal"
+                        ? calculerMandelbrotMetal(largeur: largeur, hauteur: hauteur,
+                                                  iterations: iterations,
+                                                  bande: bande, bandes: bandes)
+                        : calculerMandelbrot(largeur: largeur, hauteur: hauteur,
+                                             iterations: iterations,
+                                             bande: bande, bandes: bandes)
                     reponse["bande"] = bande
                     reponse["somme"] = String(somme)
                 } else {
@@ -179,5 +184,67 @@ func calculerMandelbrot(largeur: Int, hauteur: Int, iterations: Int,
         }
         verrou.lock(); somme += sommeLigne; verrou.unlock()
     }
+    return somme
+}
+
+// Meme fractale, calculee par le GPU via Metal (float, pas de double sur GPU).
+func calculerMandelbrotMetal(largeur: Int, hauteur: Int, iterations: Int,
+                             bande: Int, bandes: Int) -> Int64 {
+    guard let appareil = MTLCreateSystemDefaultDevice(),
+          let file = appareil.makeCommandQueue() else { return -1 }
+    let source = """
+    #include <metal_stdlib>
+    using namespace metal;
+    kernel void mandelbrot(device uint *sortie [[buffer(0)]],
+                           constant uint &largeur [[buffer(1)]],
+                           constant uint &hauteur [[buffer(2)]],
+                           constant uint &iterations [[buffer(3)]],
+                           constant uint &debutY [[buffer(4)]],
+                           uint2 position [[thread_position_in_grid]]) {
+        if (position.x >= largeur) return;
+        uint y = debutY + position.y;
+        float reel = -2.0f + 3.0f * float(position.x) / float(largeur - 1);
+        float imaginaire = -1.2f + 2.4f * float(y) / float(hauteur - 1);
+        float zr = 0.0f;
+        float zi = 0.0f;
+        uint iteration = 0;
+        while (iteration < iterations && zr * zr + zi * zi <= 4.0f) {
+            float suivant = zr * zr - zi * zi + reel;
+            zi = 2.0f * zr * zi + imaginaire;
+            zr = suivant;
+            iteration++;
+        }
+        sortie[position.y * largeur + position.x] = iteration;
+    }
+    """
+    guard let bibliotheque = try? appareil.makeLibrary(source: source, options: nil),
+          let fonction = bibliotheque.makeFunction(name: "mandelbrot"),
+          let pipeline = try? appareil.makeComputePipelineState(function: fonction) else { return -2 }
+    let debutY = hauteur * bande / bandes
+    let lignes = hauteur * (bande + 1) / bandes - debutY
+    let nombre = largeur * lignes
+    guard let tampon = appareil.makeBuffer(length: nombre * MemoryLayout<UInt32>.stride,
+                                           options: .storageModeShared),
+          let commande = file.makeCommandBuffer(),
+          let encodeur = commande.makeComputeCommandEncoder() else { return -3 }
+    var l = UInt32(largeur)
+    var h = UInt32(hauteur)
+    var it = UInt32(iterations)
+    var dy = UInt32(debutY)
+    encodeur.setComputePipelineState(pipeline)
+    encodeur.setBuffer(tampon, offset: 0, index: 0)
+    encodeur.setBytes(&l, length: MemoryLayout<UInt32>.stride, index: 1)
+    encodeur.setBytes(&h, length: MemoryLayout<UInt32>.stride, index: 2)
+    encodeur.setBytes(&it, length: MemoryLayout<UInt32>.stride, index: 3)
+    encodeur.setBytes(&dy, length: MemoryLayout<UInt32>.stride, index: 4)
+    let groupe = MTLSize(width: 16, height: 16, depth: 1)
+    let grille = MTLSize(width: (largeur + 15) / 16, height: (lignes + 15) / 16, depth: 1)
+    encodeur.dispatchThreadgroups(grille, threadsPerThreadgroup: groupe)
+    encodeur.endEncoding()
+    commande.commit()
+    commande.waitUntilCompleted()
+    let pointeur = tampon.contents().bindMemory(to: UInt32.self, capacity: nombre)
+    var somme: Int64 = 0
+    for i in 0..<nombre { somme += Int64(pointeur[i]) }
     return somme
 }
