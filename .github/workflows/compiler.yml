@@ -1,0 +1,18 @@
+name: Compiler Ouvrier iPhone
+on: [workflow_dispatch, push]
+jobs:
+  compiler:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - run: xcodebuild -project OuvrierIphone.xcodeproj -scheme OuvrierIphone -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO build
+      - run: |
+          mkdir -p Payload
+          cp -R ~/Library/Developer/Xcode/DerivedData/*/Build/Products/Release-iphoneos/OuvrierIphone.app Payload/
+          zip -r OuvrierIphone.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OuvrierIphone-ipa
+          path: OuvrierIphone.ipa
